@@ -29,7 +29,8 @@ public:
         DecorationStyle();
         DecorationStyle(SkColor color, SkScalar strokeWidth,
                         std::optional<DashPathEffect> dashPathEffect);
-        // With a shader, the decorations are painted with it, modulated by the alpha of color
+        // With a shader, the decorations are painted with it, modulated by the alpha of color. The
+        // shader is in the coordinates of the painter at the time the decoration is drawn
         DecorationStyle(SkColor color, SkScalar strokeWidth,
                         std::optional<DashPathEffect> dashPathEffect,
                         sk_sp<SkShader> shader);
@@ -37,15 +38,12 @@ public:
         SkColor getColor() const { return fColor; }
         SkScalar getStrokeWidth() const { return fStrokeWidth; }
         std::optional<DashPathEffect> getDashPathEffect() const { return fDashPathEffect; }
-        // The shader is in the coordinates of the painter at the time the decoration is drawn
-        SkShader* getShader() const { return fShader.get(); }
         const SkPaint& skPaint() const { return fPaint; }
 
     private:
         SkColor fColor;
         SkScalar fStrokeWidth;
         std::optional<DashPathEffect> fDashPathEffect;
-        sk_sp<SkShader> fShader;
         SkPaint fPaint;
     };
 

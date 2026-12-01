@@ -26,12 +26,11 @@ ParagraphPainter::DecorationStyle::DecorationStyle(
     SkColor color, SkScalar strokeWidth,
     std::optional<DashPathEffect> dashPathEffect,
     sk_sp<SkShader> shader)
-    : fColor(color), fStrokeWidth(strokeWidth), fDashPathEffect(dashPathEffect)
-    , fShader(std::move(shader)) {
+    : fColor(color), fStrokeWidth(strokeWidth), fDashPathEffect(dashPathEffect) {
     fPaint.setStyle(SkPaint::kStroke_Style);
     fPaint.setAntiAlias(true);
     fPaint.setColor(fColor);
-    fPaint.setShader(fShader);
+    fPaint.setShader(std::move(shader));
     fPaint.setStrokeWidth(fStrokeWidth);
 
     if (fDashPathEffect) {
