@@ -144,6 +144,8 @@ GN_SHAPER="skia_use_icu=true skia_use_client_icu=false skia_use_libgrapheme=fals
 if [[ $@ == *primitive_shaper* ]] || [[ $@ == *no_font* ]]; then
   echo "Using the primitive shaper instead of the harfbuzz/icu one"
   GN_SHAPER="skia_use_icu=false skia_use_harfbuzz=false"
+elif [[ $@ == *browser_unicode* ]] ; then
+  GN_SHAPER="skia_use_icu=false skia_use_browser_unicode=true skia_use_harfbuzz=true skia_use_system_harfbuzz=false"
 fi
 
 if [[ $@ == *client_unicode* ]] ; then

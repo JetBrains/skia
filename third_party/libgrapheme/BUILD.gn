@@ -134,25 +134,34 @@ source_set("headers") {
   }
 }
 
-third_party("libgrapheme") {
-  public_include_dirs = [ "../externals/libgrapheme" ]
-  _src = "../externals/libgrapheme/src"
+# A browser supplies the other segmentation algorithms through Intl.Segmenter.
+foreach(_library,
+        [
+          "grapheme_line",
+          "libgrapheme",
+        ]) {
+  third_party(_library) {
+    public_include_dirs = [ "../externals/libgrapheme" ]
+    _src = "../externals/libgrapheme/src"
 
-  configs = [
-    ":c99",
-    ":headers_config(//gn/toolchain:$host_toolchain)",
-  ]
-
-  sources = [
-    "$_src/bidirectional.c",
-    "$_src/case.c",
-    "$_src/character.c",
-    "$_src/line.c",
-    "$_src/sentence.c",
-    "$_src/utf8.c",
-    "$_src/util.c",
-    "$_src/word.c",
-  ]
-
-  deps = [ ":headers(//gn/toolchain:$host_toolchain)" ]
+    configs = [
+      ":c99",
+      ":headers_config(//gn/toolchain:$host_toolchain)",
+    ]
+    sources = [
+      "$_src/line.c",
+      "$_src/utf8.c",
+      "$_src/util.c",
+    ]
+    if (_library == "libgrapheme") {
+      sources += [
+        "$_src/bidirectional.c",
+        "$_src/case.c",
+        "$_src/character.c",
+        "$_src/sentence.c",
+        "$_src/word.c",
+      ]
+    }
+    deps = [ ":headers(//gn/toolchain:$host_toolchain)" ]
+  }
 }

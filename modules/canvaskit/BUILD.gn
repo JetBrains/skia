@@ -377,7 +377,7 @@ skia_wasm_lib("canvaskit") {
   if (skia_canvaskit_enable_embedded_font) {
     defines += [ "CK_EMBED_FONT" ]
   }
-  if (skia_use_icu && skia_use_harfbuzz) {
+  if ((skia_use_icu || skia_use_browser_unicode) && skia_use_harfbuzz) {
     deps += [
       "../../modules/skshaper",
       "../../modules/skunicode",

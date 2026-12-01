@@ -25,7 +25,7 @@ def main():
   target = common.target()
   classifier = common.classifier()
   enable_graphite_dawn = common.enable_graphite_dawn()
-  out_bin = 'out/' + build_type + '-' + target + '-' + machine
+  out_bin = common.build_dir()
 
   globs = [
       out_bin + '/gen/third_party/dawn/include/**/*',
@@ -83,11 +83,21 @@ def main():
       'third_party/externals/zlib/*.h',
       'third_party/icu/*.h',
   ]
+  if common.browser_unicode():
+    globs += ['third_party/externals/libgrapheme/LICENSE',
+              'third_party/externals/libgrapheme/data/LICENSE']
   if enable_graphite_dawn:
     globs.append('third_party/externals/dawn/include/**/*')
 
   dist = 'Skia-' + version + '-' + target + '-' + build_type + '-' + machine + classifier + '.zip'
   print('> Writing', dist)
+
+  # Consumers resolve library paths inside the zip independently of the variant.
+  archive_bin = pathlib.Path('out', '-'.join([build_type, target, machine]))
+  def archive_path(path):
+    if path.is_relative_to(out_bin):
+      return archive_bin / path.relative_to(out_bin)
+    return path
 
   with zipfile.ZipFile(skia_dir / dist, 'w', compression=zipfile.ZIP_DEFLATED) as zip_file:
     dirs = set()
@@ -101,9 +111,9 @@ def main():
           continue
         for directory in parents(relative_path):
           if directory not in dirs:
-            zip_file.write(skia_dir / directory, arcname=str(directory))
+            zip_file.write(skia_dir / directory, arcname=str(archive_path(directory)))
             dirs.add(directory)
-        zip_file.write(path, arcname=str(relative_path))
+        zip_file.write(path, arcname=str(archive_path(relative_path)))
         files.add(relative_path)
 
   return 0

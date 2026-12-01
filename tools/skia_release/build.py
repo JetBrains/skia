@@ -67,6 +67,7 @@ def ninja_path(host):
 
 def main():
   skia_dir = common.skia_dir()
+  use_browser_unicode = common.browser_unicode()
   os.chdir(skia_dir)
   prepare_skia_checkout(skia_dir)
 
@@ -216,6 +217,8 @@ def main():
         'skia_use_vulkan=true',
     ]
   elif target == 'wasm':
+    if use_browser_unicode:
+      args += ['skia_use_icu=false', 'skia_use_browser_unicode=true']
     if enable_graphite_dawn:
       args += ['skia_use_webgpu=true']
     args += [
@@ -258,7 +261,7 @@ def main():
   if enable_graphite_dawn:
     args += ['skia_use_dawn=true']
 
-  out = os.path.join('out', build_type + '-' + target + '-' + machine)
+  out = common.build_dir()
   gn = 'gn.exe' if host == 'windows' else 'gn'
   gn_cmd = [os.path.join('bin', gn), 'gen', out, '--args=' + ' '.join(args)]
   subprocess.check_call(gn_cmd)

@@ -12,6 +12,7 @@ skia_filegroup(
         "SkUnicode.h",
         "SkUnicode_apple.h",
         "SkUnicode_bidi.h",
+        "SkUnicode_browser.h",
         "SkUnicode_client.h",
         "SkUnicode_icu.h",
         "SkUnicode_icu4x.h",

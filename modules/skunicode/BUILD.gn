@@ -12,8 +12,12 @@ declare_args() {
   skunicode_tests_enabled = true
 }
 
+assert(!skia_use_browser_unicode || target_cpu == "wasm",
+       "Browser Unicode requires Emscripten")
+
 if (skia_use_icu || skia_use_client_icu || skia_use_libgrapheme ||
-    skia_use_bidi || skia_use_icu4x || skia_use_apple_unicode) {
+    skia_use_bidi || skia_use_icu4x || skia_use_apple_unicode ||
+    skia_use_browser_unicode) {
   config("public_config") {
     defines = [ "SK_UNICODE_AVAILABLE" ]
     if (skia_use_icu) {
@@ -30,6 +34,9 @@ if (skia_use_icu || skia_use_client_icu || skia_use_libgrapheme ||
     }
     if (skia_use_bidi) {
       defines += [ "SK_UNICODE_BIDI_IMPLEMENTATION" ]
+    }
+    if (skia_use_browser_unicode) {
+      defines += [ "SK_UNICODE_BROWSER_IMPLEMENTATION" ]
     }
     if (skia_use_apple_unicode) {
       defines += [ "SK_UNICODE_APPLE_IMPLEMENTATION" ]
@@ -153,8 +160,15 @@ if (skia_use_icu || skia_use_client_icu || skia_use_libgrapheme ||
     }
   }
 
+  _grapheme_backends = []
+  if (skia_use_browser_unicode) {
+    _grapheme_backends += [ "browser" ]
+  }
   if (skia_use_libgrapheme) {
-    skia_component("skunicode_libgrapheme") {
+    _grapheme_backends += [ "libgrapheme" ]
+  }
+  foreach(_backend, _grapheme_backends) {
+    skia_component("skunicode_${_backend}") {
       check_includes = false
       deps = [
         ":skunicode_core",
@@ -176,11 +190,14 @@ if (skia_use_icu || skia_use_client_icu || skia_use_libgrapheme ||
       sources = skia_unicode_icu_bidi_sources
       sources += skia_unicode_bidi_subset_sources
 
-      sources += skia_unicode_libgrapheme_sources
-      deps += [
-        skia_icu_bidi_third_party_dir,
-        skia_libgrapheme_third_party_dir,
-      ]
+      deps += [ skia_icu_bidi_third_party_dir ]
+      if (_backend == "browser") {
+        sources += skia_unicode_browser_sources
+        deps += [ "${skia_libgrapheme_third_party_dir}:grapheme_line" ]
+      } else {
+        sources += skia_unicode_libgrapheme_sources
+        deps += [ skia_libgrapheme_third_party_dir ]
+      }
     }
   }
 
@@ -251,6 +268,9 @@ if (skia_use_icu || skia_use_client_icu || skia_use_libgrapheme ||
     if (skia_use_icu4x) {
       public_deps += [ ":skunicode_icu4x" ]
     }
+    if (skia_use_browser_unicode) {
+      public_deps += [ ":skunicode_browser" ]
+    }
     if (skia_use_apple_unicode) {
       public_deps += [ ":skunicode_apple" ]
     }
@@ -260,7 +280,7 @@ if (skia_use_icu || skia_use_client_icu || skia_use_libgrapheme ||
     skia_source_set("tests") {
       if (skunicode_tests_enabled &&
           (skia_use_icu || skia_use_libgrapheme || skia_use_icu4x ||
-           skia_use_apple_unicode)) {
+           skia_use_apple_unicode || skia_use_browser_unicode)) {
         testonly = true
         deps = [
           ":skunicode",

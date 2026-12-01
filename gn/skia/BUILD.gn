@@ -304,7 +304,7 @@ config("default") {
     }
   }
 
-  if (is_canvaskit) {
+  if (is_canvaskit && is_wasm) {
     cflags += [ "--sysroot=$skia_emsdk_dir/upstream/emscripten/cache/sysroot" ]
     ldflags += [ "--sysroot=$skia_emsdk_dir/upstream/emscripten/cache/sysroot" ]
   }

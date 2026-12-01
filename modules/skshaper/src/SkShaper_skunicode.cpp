@@ -74,6 +74,10 @@ private:
 
 #if !defined(SK_DISABLE_LEGACY_SKSHAPER_FUNCTIONS)
 
+#if defined(SK_UNICODE_BROWSER_IMPLEMENTATION)
+#include "modules/skunicode/include/SkUnicode_browser.h"
+#endif
+
 #if defined(SK_UNICODE_ICU_IMPLEMENTATION)
 #include "modules/skunicode/include/SkUnicode_icu.h"
 #endif
@@ -92,6 +96,11 @@ sk_sp<SkUnicode> get_unicode() {
         return unicode;
     }
 #endif  // defined(SK_UNICODE_ICU_IMPLEMENTATION)
+#if defined(SK_UNICODE_BROWSER_IMPLEMENTATION)
+    if (auto unicode = SkUnicodes::Browser::Make()) {
+        return unicode;
+    }
+#endif
 #if defined(SK_UNICODE_LIBGRAPHEME_IMPLEMENTATION)
     if (auto unicode = SkUnicodes::Libgrapheme::Make()) {
         return unicode;

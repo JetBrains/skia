@@ -22,6 +22,10 @@
 #include "modules/skshaper/include/SkShaper_coretext.h"
 #endif
 
+#if defined(SK_UNICODE_BROWSER_IMPLEMENTATION)
+#include "modules/skunicode/include/SkUnicode_browser.h"
+#endif
+
 #if defined(SK_UNICODE_ICU_IMPLEMENTATION)
 #include "modules/skunicode/include/SkUnicode_icu.h"
 #endif
@@ -40,6 +44,11 @@ static inline sk_sp<SkUnicode> BestAvailableUnicode() {
     sk_sp<SkUnicode> uc;
 #if defined(SK_UNICODE_ICU_IMPLEMENTATION)
     uc = SkUnicodes::ICU::Make();
+#endif
+#if defined(SK_UNICODE_BROWSER_IMPLEMENTATION)
+    if (!uc) {
+        uc = SkUnicodes::Browser::Make();
+    }
 #endif
 #if defined(SK_UNICODE_ICU4X_IMPLEMENTATION)
     if (!uc) {

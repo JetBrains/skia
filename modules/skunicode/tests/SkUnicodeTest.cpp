@@ -30,6 +30,11 @@
 #include "modules/skunicode/include/SkUnicode_apple.h"
 #endif
 
+#ifdef SK_UNICODE_BROWSER_IMPLEMENTATION
+#include "modules/skunicode/include/SkUnicode_browser.h"
+#endif
+
+#include <iterator>
 #include <vector>
 
 #ifdef SK_UNICODE_ICU_IMPLEMENTATION
@@ -60,6 +65,13 @@
 #define DEF_TEST_APPLE(name, reporter)
 #endif
 
+#ifdef SK_UNICODE_BROWSER_IMPLEMENTATION
+#define DEF_TEST_BROWSER(name, reporter) \
+    DEF_TEST(name##Browser, reporter) { name(reporter, SkUnicodes::Browser::Make()); }
+#else
+#define DEF_TEST_BROWSER(name, reporter)
+#endif
+
 #define DEF_TEST_NOIMPL(name, reporter)
 
 #define DEF_TEST_UNICODES(name, reporter) \
@@ -68,6 +80,7 @@
     DEF_TEST_ICU4X(name, reporter) \
     DEF_TEST_LIBGRAPHEME(name, reporter) \
     DEF_TEST_APPLE(name, reporter) \
+    DEF_TEST_BROWSER(name, reporter) \
     DEF_TEST_NOIMPL(name, reporter) \
     void name(skiatest::Reporter* reporter, sk_sp<SkUnicode> unicode)
 
@@ -76,10 +89,59 @@
     DEF_TEST_ICU(name, reporter) \
     DEF_TEST_ICU4X(name, reporter) \
     DEF_TEST_APPLE(name, reporter) \
+    DEF_TEST_BROWSER(name, reporter) \
     DEF_TEST_NOIMPL(name, reporter) \
     void name(skiatest::Reporter* reporter, sk_sp<SkUnicode> unicode)
 
 using namespace skia_private;
+
+#ifdef SK_UNICODE_BROWSER_IMPLEMENTATION
+DEF_TEST(SkUnicode_BrowserBoundaries, reporter) {
+    auto unicode = SkUnicodes::Browser::Make();
+    REPORTER_ASSERT(reporter, unicode);
+    if (!unicode) {
+        return;
+    }
+    const char text[] = "😀 hi";
+    std::vector<SkUnicode::Position> boundaries;
+    REPORTER_ASSERT(reporter, unicode->getWords(text, sizeof(text) - 1, "en", &boundaries));
+    REPORTER_ASSERT(reporter, (boundaries == std::vector<size_t>{0, 2, 3, 5}));
+    REPORTER_ASSERT(reporter, unicode->getUtf8Words(text, sizeof(text) - 1, "en", &boundaries));
+    REPORTER_ASSERT(reporter, (boundaries == std::vector<size_t>{0, 4, 5, 7}));
+
+    const char sentences[] = "😀. Next!";
+    REPORTER_ASSERT(reporter, unicode->getSentences(sentences, sizeof(sentences) - 1, "en",
+                                                    &boundaries));
+    REPORTER_ASSERT(reporter, (boundaries == std::vector<size_t>{0, 6, 11}));
+    REPORTER_ASSERT(reporter, unicode->toUpper(SkString("i\0ß", 4), "tr") == SkString("İ\0SS", 5));
+
+    auto iter = unicode->makeBreakIterator(SkUnicode::BreakType::kGraphemes);
+    const char16_t graphemes[] = u"\uFEFFe\u0301\0👩‍💻";
+    REPORTER_ASSERT(reporter, iter->setText(graphemes, std::size(graphemes) - 1));
+    REPORTER_ASSERT(reporter, iter->first() == 0);
+    for (int pos : {1, 3, 4, 9}) {
+        REPORTER_ASSERT(reporter, iter->next() == pos);
+    }
+    REPORTER_ASSERT(reporter, iter->next() == -1 && iter->isDone());
+    REPORTER_ASSERT(reporter, iter->setText("", 0) && iter->first() == 0 && iter->next() == -1);
+
+    auto lines = unicode->makeBreakIterator(SkUnicode::BreakType::kLines);
+    const char16_t breaks[] = u"😀\r\n\u2028x";
+    const auto utf8 = SkUnicode::convertUtf16ToUtf8(breaks, std::size(breaks) - 1);
+    for (bool useUtf8 : {true, false}) {
+        bool ok = useUtf8 ? lines->setText(utf8.c_str(), SkToInt(utf8.size()))
+                          : lines->setText(breaks, std::size(breaks) - 1);
+        REPORTER_ASSERT(reporter, ok && lines->first() == 0);
+        for (int pos : {useUtf8 ? 6 : 4, useUtf8 ? 9 : 5}) {
+            REPORTER_ASSERT(reporter, lines->next() == pos);
+            REPORTER_ASSERT(reporter, lines->status() ==
+                    static_cast<int>(SkUnicode::LineBreakType::kHardLineBreak));
+        }
+        REPORTER_ASSERT(reporter, lines->next() == (useUtf8 ? 10 : 6) && lines->status() == 0);
+        REPORTER_ASSERT(reporter, lines->next() == -1 && lines->isDone());
+    }
+}
+#endif
 
 #ifdef SK_UNICODE_CLIENT_IMPLEMENTATION
 UNIX_ONLY_TEST(SkUnicode_Client, reporter) {

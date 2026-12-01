@@ -17,6 +17,10 @@
 #include "modules/skparagraph/src/ParagraphImpl.h"
 #include "modules/skunicode/include/SkUnicode.h"
 
+#if defined(SK_UNICODE_BROWSER_IMPLEMENTATION)
+#include "modules/skunicode/include/SkUnicode_browser.h"
+#endif
+
 #if defined(SK_UNICODE_ICU_IMPLEMENTATION)
 #include "modules/skunicode/include/SkUnicode_icu.h"
 #endif
@@ -56,6 +60,12 @@ static sk_sp<SkUnicode> get_unicode() {
     // over the full ICU version.
 #if defined(SK_UNICODE_ICU_IMPLEMENTATION)
     return SkUnicodes::ICU::Make();
+#elif defined(SK_UNICODE_BROWSER_IMPLEMENTATION)
+    auto unicode = SkUnicodes::Browser::Make();
+    if (!unicode) {
+        val::global("Error").new_(std::string("browser_unicode requires Intl.Segmenter")).throw_();
+    }
+    return unicode;
 #else
     return nullptr;
 #endif

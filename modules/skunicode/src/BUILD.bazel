@@ -119,3 +119,9 @@ skia_filegroup(
     visibility = ["//modules/skunicode:__pkg__"],
 )
 
+
+skia_filegroup(
+    name = "browser_srcs",
+    srcs = ["SkUnicode_browser.cpp"],
+    visibility = ["//modules/skunicode:__pkg__"],
+)

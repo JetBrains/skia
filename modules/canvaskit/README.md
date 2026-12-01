@@ -20,6 +20,24 @@ want to use their own version of emscripten, they should set the `skia_emsdk_dir
 [1]: https://emscripten.org/
 [2]: https://chromium.googlesource.com/chromium/src/tools/gn/+/48062805e19b4697c5fbd926dc649c78b6aaa138/README.md
 
+### Browser Unicode
+
+Build with `./compile.sh browser_unicode` to use the browser's `Intl.Segmenter`
+for grapheme, word and sentence boundaries through the regular
+`ParagraphBuilder` API. The Wasm module uses libgrapheme for Unicode line-break
+opportunities, the ICU bidi subset for bidirectional text, and HarfBuzz for shaping.
+This mode requires a JavaScript runtime with `Intl.Segmenter`. Word boundaries
+can vary with the browser's Unicode and locale data. Line breaking follows
+libgrapheme's rules and lacks ICU's dictionary-based wrapping for scripts such as Thai.
+
+For an Emscripten GN build, set `skia_use_icu=false skia_use_browser_unicode=true`
+and use `SkUnicodes::Browser::Make()`. The Skia release build for Skiko accepts
+`--browser-unicode --target wasm --machine wasm`. Pass the same option when
+archiving it. Downstream C++ bindings that call ICU directly must select the
+browser factory and use its break iterators when linking this variant. Browser
+iterators distinguish soft and hard line breaks. Other iterator types return
+zero for rule status, since `Intl.Segmenter` exposes no ICU rule-status codes.
+
 ### MacOS specific notes
 Make sure you have Python3 installed, otherwise the downloading emscripten toolchain
 can fail with errors about SSL certificates. <https://github.com/emscripten-core/emsdk/pull/273>

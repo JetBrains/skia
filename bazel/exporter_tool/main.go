@@ -990,6 +990,8 @@ var gniExportDescs = []exporter.GNIExportDesc{
 			Rules: []string{"//modules/skunicode/src:libgrapheme_srcs"}},
 		{Var: "skia_unicode_apple_sources",
 			Rules: []string{"//modules/skunicode/src:apple_srcs"}},
+		{Var: "skia_unicode_browser_sources",
+			Rules: []string{"//modules/skunicode/src:browser_srcs"}},
 		{Var: "skia_unicode_tests",
 			Rules: []string{"//modules/skunicode/tests:tests"}},
 	}},

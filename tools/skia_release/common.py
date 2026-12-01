@@ -11,6 +11,8 @@ from pathlib import Path
 
 def create_parser(version_required=False):
   parser = argparse.ArgumentParser()
+  parser.add_argument('--browser-unicode', action='store_true',
+                      help='Use Intl.Segmenter and libgrapheme for Wasm text segmentation')
   parser.add_argument('--build-type', default='Release')
   parser.add_argument('--enable-ganesh', action=argparse.BooleanOptionalAction, default=True)
   parser.add_argument('--enable-graphite', action=argparse.BooleanOptionalAction, default=False)
@@ -161,10 +163,26 @@ def gpu_as_extension():
   return args.gpu_as_extension
 
 
+def browser_unicode():
+  args, _ = create_parser().parse_known_args()
+  if args.browser_unicode and target() != 'wasm':
+    raise ValueError('--browser-unicode requires --target wasm')
+  return args.browser_unicode
+
+
+def build_dir():
+  name = '-'.join([build_type(), target(), machine()])
+  if browser_unicode():
+    name += '-browser-unicode'
+  return os.path.join('out', name)
+
+
 def classifier():
   parser = create_parser()
   (args, _) = parser.parse_known_args()
-  return '-' + args.classifier if args.classifier else ''
+  if args.classifier:
+    return '-' + args.classifier
+  return '-browser-unicode' if browser_unicode() else ''
 
 
 def github_headers():
