@@ -3,8 +3,10 @@
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
+#include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPoint.h"
+#include "include/core/SkRect.h"
 #include "include/core/SkScalar.h"
 #include "include/core/SkShader.h"
 #include "include/effects/SkGradient.h"
@@ -19,6 +21,8 @@
 #include "modules/skunicode/include/SkUnicode.h"
 #include "tools/fonts/FontToolUtils.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <utility>
@@ -38,13 +42,14 @@ DEF_TEST_SKIKO(paragraphDecorations_useForegroundShader, reporter) {
     const std::string text = "Hello";
     // One color left of kStopX and another right of it, in the coordinates of the canvas
     constexpr int kStopX = 100;
-    auto makeForeground = [&](SkColor4f left, SkColor4f right) {
+    auto makeForeground = [&](SkColor4f left, SkColor4f right, U8CPU alpha = 0xFF) {
         const SkColor4f colors[] = {left, left, right, right};
         const float positions[] = {0, 0.5f, 0.5f, 1};
         const SkPoint points[] = {{0, 0}, {2 * kStopX, 0}};
         SkPaint foreground;
         foreground.setShader(SkShaders::LinearGradient(
                 points, SkGradient(SkGradient::Colors(colors, positions, SkTileMode::kClamp), {})));
+        foreground.setAlpha(alpha);
         return foreground;
     };
 
@@ -68,8 +73,12 @@ DEF_TEST_SKIKO(paragraphDecorations_useForegroundShader, reporter) {
     };
 
     // The canvas is transparent and antialiasing only changes alpha, so every painted pixel of
-    // the underline in a column is exactly the expected color, once unpremultiplied
-    auto check = [&](Paragraph* paragraph, SkColor expectedLeft, SkColor expectedRight) {
+    // the underline in a column is exactly the expected color, once unpremultiplied, and the
+    // fully covered ones are exactly the expected alpha
+    auto check = [&](Paragraph* paragraph,
+                     SkColor expectedLeft,
+                     SkColor expectedRight,
+                     U8CPU expectedAlpha = 0xFF) {
         std::vector<LineMetrics> metrics;
         paragraph->getLineMetrics(metrics);
         REPORTER_ASSERT(reporter, metrics.size() == 1);
@@ -89,17 +98,21 @@ DEF_TEST_SKIKO(paragraphDecorations_useForegroundShader, reporter) {
         for (auto [x, expected] : {std::pair{kStopX - 8, expectedLeft},
                                    std::pair{kStopX + 8, expectedRight}}) {
             int painted = 0;
+            U8CPU maxAlpha = 0;
             for (int y = top; y < bitmap.height(); ++y) {
                 SkColor color = bitmap.getColor(x, y);
                 if (SkColorGetA(color) == 0) {
                     continue;
                 }
                 ++painted;
+                maxAlpha = std::max(maxAlpha, SkColorGetA(color));
                 REPORTER_ASSERT(reporter,
                                 SkColorSetA(color, 0xFF) == expected,
                                 "x=%d y=%d expected=%08x got=%08x", x, y, expected, color);
             }
             REPORTER_ASSERT(reporter, painted > 0, "x=%d: no underline", x);
+            REPORTER_ASSERT(reporter, maxAlpha == expectedAlpha,
+                            "x=%d expected alpha=%02x got=%02x", x, expectedAlpha, maxAlpha);
         }
     };
 
@@ -112,6 +125,13 @@ DEF_TEST_SKIKO(paragraphDecorations_useForegroundShader, reporter) {
     shaded->markDirty();
     shaded->layout(1000.0f);
     check(shaded.get(), SK_ColorBLUE, SK_ColorYELLOW);
+
+    // The alpha of the foreground applies to the decorations, as it does to the text
+    shaded->updateForegroundPaint(0, text.size(),
+                                  makeForeground(SkColors::kRed, SkColors::kGreen, 0x80));
+    shaded->markDirty();
+    shaded->layout(1000.0f);
+    check(shaded.get(), SK_ColorRED, SK_ColorGREEN, 0x80);
 
     // A decoration color wins over the shader
     auto colored = build(SK_ColorBLUE);
@@ -206,4 +226,115 @@ DEF_TEST_SKIKO(paragraphDecorations_adjacentSpansUseTheirOwnForeground, reporter
               style.setColor(second ? SK_ColorGREEN : SK_ColorRED);
           },
           SK_ColorRED, SK_ColorGREEN);
+}
+
+// Decorations must line up with the shader of the text whatever their type, style and mode, on
+// every line, with a baseline shift, under a transformed canvas, and with a shader that has a local
+// matrix of its own
+DEF_TEST_SKIKO(paragraphDecorations_lineUpWithTheForegroundShader, reporter) {
+    auto fontCollection = sk_make_sp<FontCollection>();
+    fontCollection->setDefaultFontManager(ToolUtils::TestFontMgr());
+    auto factory = SkShapers::BestAvailable();
+    sk_sp<SkUnicode> unicode = sk_ref_sp<SkUnicode>(factory->getUnicode());
+
+    // Changes color quickly in both directions, so that any misalignment changes the color
+    SkPaint foreground;
+    {
+        const SkColor4f colors[] = {SkColors::kRed, SkColors::kBlue};
+        const SkPoint points[] = {{0, 0}, {40, 40}};
+        SkMatrix localMatrix = SkMatrix::RotateDeg(30, {50, 20});
+        localMatrix.postTranslate(7, 11);
+        foreground.setShader(SkShaders::LinearGradient(
+                points,
+                SkGradient(SkGradient::Colors(colors, SkTileMode::kMirror), {}),
+                &localMatrix));
+    }
+
+    for (TextDecoration type : {TextDecoration::kUnderline,
+                                TextDecoration::kOverline,
+                                TextDecoration::kLineThrough}) {
+        for (TextDecorationStyle style : {TextDecorationStyle::kSolid,
+                                          TextDecorationStyle::kDouble,
+                                          TextDecorationStyle::kDotted,
+                                          TextDecorationStyle::kDashed,
+                                          TextDecorationStyle::kWavy}) {
+            for (TextDecorationMode mode : {TextDecorationMode::kGaps,
+                                            TextDecorationMode::kThrough}) {
+                for (bool transformCanvas : {false, true}) {
+                    ParagraphStyle paragraphStyle;
+                    ParagraphBuilderImpl builder(paragraphStyle, fontCollection, unicode);
+                    // Wraps, so that later lines don't start at the start of their run
+                    for (auto [spanText, baselineShift] :
+                         {std::pair{"Hello World jumpy ", 0.0f},
+                          std::pair{"Quick brown fox jumps over gypsy", 6.0f}}) {
+                        TextStyle textStyle;
+                        textStyle.setFontSize(30.0f);
+                        textStyle.setForegroundPaint(foreground);
+                        textStyle.setDecoration(type);
+                        textStyle.setDecorationStyle(style);
+                        textStyle.setDecorationMode(mode);
+                        textStyle.setDecorationThicknessMultiplier(2.0f);
+                        textStyle.setBaselineShift(baselineShift);
+                        builder.pushStyle(textStyle);
+                        builder.addText(spanText);
+                        builder.pop();
+                    }
+                    auto paragraph = builder.Build();
+                    paragraph->layout(260.0f);
+                    REPORTER_ASSERT(reporter, paragraph->lineNumber() > 1);
+
+                    auto prepare = [&](SkCanvas& canvas) {
+                        if (transformCanvas) {
+                            canvas.translate(5, 3);
+                            canvas.scale(1.25f, 1.25f);
+                        }
+                    };
+                    SkBitmap bitmap;
+                    bitmap.allocN32Pixels(420, 320);
+                    bitmap.eraseColor(SK_ColorTRANSPARENT);
+                    // What the shader paints at every pixel
+                    SkBitmap expected;
+                    expected.allocN32Pixels(420, 320);
+                    {
+                        SkCanvas canvas(bitmap);
+                        prepare(canvas);
+                        paragraph->paint(&canvas, 17, 23);
+                        SkCanvas expectedCanvas(expected);
+                        prepare(expectedCanvas);
+                        expectedCanvas.drawPaint(foreground);
+                    }
+
+                    // Glyphs and decorations alike. Antialiased edges are skipped, because
+                    // unpremultiplying them is imprecise
+                    int painted = 0;
+                    int mismatched = 0;
+                    SkIPoint firstMismatch = {-1, -1};
+                    for (int y = 0; y < bitmap.height(); ++y) {
+                        for (int x = 0; x < bitmap.width(); ++x) {
+                            SkColor color = bitmap.getColor(x, y);
+                            if (SkColorGetA(color) < 0xA0) {
+                                continue;
+                            }
+                            ++painted;
+                            SkColor expectedColor = expected.getColor(x, y);
+                            int difference = std::abs((int)SkColorGetR(color) -
+                                                      (int)SkColorGetR(expectedColor)) +
+                                             std::abs((int)SkColorGetB(color) -
+                                                      (int)SkColorGetB(expectedColor));
+                            if (difference > 12 && mismatched++ == 0) {
+                                firstMismatch = {x, y};
+                            }
+                        }
+                    }
+                    REPORTER_ASSERT(reporter, painted > 0);
+                    REPORTER_ASSERT(reporter,
+                                    mismatched == 0,
+                                    "type=%d style=%d mode=%d transformed=%d: %d of %d pixels "
+                                    "mismatched, the first at (%d, %d)",
+                                    (int)type, (int)style, (int)mode, transformCanvas,
+                                    mismatched, painted, firstMismatch.fX, firstMismatch.fY);
+                }
+            }
+        }
+    }
 }
