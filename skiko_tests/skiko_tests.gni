@@ -6,4 +6,5 @@ skiko_tests_sources = [
   "$_tests/SkikoTestExample.cpp",
   "$_tests/SkParagraphCacheTest.cpp",
   "$_tests/SupportTopRatioBasedVerticalAlignmentTest.cpp",
+  "$_tests/TextIndentExactFitTest.cpp",
 ]

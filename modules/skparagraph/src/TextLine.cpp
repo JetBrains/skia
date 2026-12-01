@@ -338,13 +338,19 @@ void TextLine::ensureTextBlobCachePopulated() {
 void TextLine::format(TextAlign align, SkScalar maxWidth) {
     SkScalar delta = maxWidth - this->width() - fIndent;
     if (delta <= 0) {
-        return;
+        if (fIndent == 0) {
+            return;
+        }
+        // There is no space to distribute, but the indent still applies
+        delta = 0;
     }
 
     bool isRtl = fOwner->paragraphStyle().getTextDirection() == TextDirection::kRtl;
     if (align == TextAlign::kJustify) {
         if (!this->endsWithHardLineBreak()) {
-            this->justify(maxWidth - fIndent);
+            if (delta > 0) {
+                this->justify(maxWidth - fIndent);
+            }
             fShift = (isRtl ? 0 : fIndent);
         } else if (isRtl) {
             // Justify -> Right align
