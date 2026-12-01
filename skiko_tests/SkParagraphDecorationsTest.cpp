@@ -228,6 +228,46 @@ DEF_TEST_SKIKO(paragraphDecorations_adjacentSpansUseTheirOwnForeground, reporter
           SK_ColorRED, SK_ColorGREEN);
 }
 
+// Style blocks are merged for painting decorations when their decorations would be painted the
+// same, which depends on the foreground only when the decorations have no color of their own
+DEF_TEST_SKIKO(paragraphDecorations_mergedOnlyWhenPaintedTheSame, reporter) {
+    auto style = [](TextDecoration decoration, SkColor decorationColor, SkColor color) {
+        TextStyle textStyle;
+        textStyle.setColor(color);
+        textStyle.setDecoration(decoration);
+        textStyle.setDecorationColor(decorationColor);
+        return textStyle;
+    };
+    auto match = [](const TextStyle& a, const TextStyle& b) {
+        return a.matchOneAttribute(StyleType::kDecorations, b);
+    };
+
+    // Nothing to paint, so the foregrounds don't matter
+    REPORTER_ASSERT(reporter,
+                    match(style(TextDecoration::kNoDecoration, SK_ColorTRANSPARENT, SK_ColorRED),
+                          style(TextDecoration::kNoDecoration, SK_ColorTRANSPARENT, SK_ColorGREEN)));
+
+    // Painted like the text, which differs
+    REPORTER_ASSERT(reporter,
+                    !match(style(TextDecoration::kUnderline, SK_ColorTRANSPARENT, SK_ColorRED),
+                           style(TextDecoration::kUnderline, SK_ColorTRANSPARENT, SK_ColorGREEN)));
+
+    // Painted like the text, which is the same
+    REPORTER_ASSERT(reporter,
+                    match(style(TextDecoration::kUnderline, SK_ColorTRANSPARENT, SK_ColorRED),
+                          style(TextDecoration::kUnderline, SK_ColorTRANSPARENT, SK_ColorRED)));
+
+    // Painted with their own color, so the foregrounds don't matter
+    REPORTER_ASSERT(reporter,
+                    match(style(TextDecoration::kUnderline, SK_ColorBLUE, SK_ColorRED),
+                          style(TextDecoration::kUnderline, SK_ColorBLUE, SK_ColorGREEN)));
+
+    // Different decorations
+    REPORTER_ASSERT(reporter,
+                    !match(style(TextDecoration::kUnderline, SK_ColorBLUE, SK_ColorRED),
+                           style(TextDecoration::kLineThrough, SK_ColorBLUE, SK_ColorRED)));
+}
+
 // Decorations must line up with the shader of the text whatever their type, style and mode, on
 // every line, with a baseline shift, under a transformed canvas, and with a shader that has a local
 // matrix of its own
