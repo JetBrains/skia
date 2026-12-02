@@ -12,13 +12,14 @@ namespace textlayout {
 
 class Decorations {
     public:
-    void paint(ParagraphPainter* painter, const TextStyle& textStyle, const TextLine::ClipContext& context, SkScalar baseline);
+    // origin is how far the painter is translated from where the text is drawn
+    void paint(ParagraphPainter* painter, const TextStyle& textStyle, const TextLine::ClipContext& context, SkScalar baseline, SkVector origin);
 
     private:
 
     void calculateThickness(TextStyle textStyle, sk_sp<SkTypeface> typeface);
     void calculatePosition(TextDecoration decoration, SkScalar ascent);
-    void calculatePaint(const TextStyle& textStyle);
+    void calculatePaint(const TextStyle& textStyle, SkVector origin);
     void calculateWaves(const TextStyle& textStyle, SkRect clip);
     void calculateGaps(const TextLine::ClipContext& context, const SkRect& rect, SkScalar baseline, SkScalar halo);
 

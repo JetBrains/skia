@@ -5,5 +5,6 @@ skiko_tests_sources = [
   "$_tests/SaveLayerBoundsTest.cpp",
   "$_tests/SkikoTestExample.cpp",
   "$_tests/SkParagraphCacheTest.cpp",
+  "$_tests/SkParagraphDecorationsTest.cpp",
   "$_tests/SupportTopRatioBasedVerticalAlignmentTest.cpp",
 ]

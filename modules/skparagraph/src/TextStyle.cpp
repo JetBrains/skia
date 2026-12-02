@@ -160,7 +160,12 @@ bool TextStyle::matchOneAttribute(StyleType styleType, const TextStyle& other) c
             return true;
 
         case kDecorations:
-            return this->fDecoration == other.fDecoration;
+            // Without a color of their own, decorations are painted like the text, so the
+            // foregrounds must match too, unless there's nothing to paint
+            return this->fDecoration == other.fDecoration &&
+                   (fDecoration.fType == kNoDecoration ||
+                    fDecoration.fColor != SK_ColorTRANSPARENT ||
+                    this->matchOneAttribute(kForeground, other));
 
         case kLetterSpacing:
             return fLetterSpacing == other.fLetterSpacing;
