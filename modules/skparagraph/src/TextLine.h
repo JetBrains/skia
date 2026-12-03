@@ -183,6 +183,21 @@ private:
 
     void shiftCluster(const Cluster* cluster, SkScalar shift, SkScalar prevShift);
 
+    // Letter spacing excluded from the line at one of its visual edges
+    // (see ParagraphStyle::getTrimLetterSpacingAtLineEdges)
+    struct Edge {
+        RunIndex fRunIndex = EMPTY_RUN;
+        size_t fPos = 0;       // The glyph position where the visible text starts or ends
+        SkScalar fSpacing = 0; // The excluded spacing
+    };
+    Edge findEdge(bool left) const;
+    // Excludes the letter spacing at the edges, given the width of the line with all the spacing
+    void excludeEdgeSpacing(SkScalar width, bool left, bool right);
+    // How much excluding the letter spacing at the edges moves a glyph position of the run,
+    // relative to the glyphs
+    SkScalar edgeShift(const Run* run, size_t pos) const;
+    SkScalar clusterWidth(const Cluster* cluster) const;
+
     ParagraphImpl* fOwner;
     BlockRange fBlockRange;
     TextRange fTextExcludingSpaces;
@@ -197,6 +212,8 @@ private:
     SkScalar fShift;                    // Let right
     SkScalar fIndent;                   // Text indent
     SkScalar fWidthWithSpaces;
+    Edge fLeftEdge;
+    Edge fRightEdge;
     std::unique_ptr<Run> fEllipsis;     // In case the line ends with the ellipsis
     std::unique_ptr<Run> fHyphen;       // Visible hyphen for soft hyphen line breaks
     InternalLineMetrics fSizes;                 // Line metrics as a max of all run metrics and struts

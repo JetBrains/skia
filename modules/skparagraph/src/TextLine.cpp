@@ -217,6 +217,12 @@ TextLine::TextLine(ParagraphImpl* owner,
         fRunsInVisualOrder.push_back(firstRunIndex + index);
     }
 
+    if (fOwner->paragraphStyle().getTrimLetterSpacingAtLineEdges()) {
+        this->excludeEdgeSpacing(fAdvance.fX, /*left=*/true, /*right=*/true);
+        fWidthWithSpaces -= fLeftEdge.fSpacing + fRightEdge.fSpacing;
+        return;
+    }
+
     // TODO: This is the fix for flutter. Must be removed...
     for (auto cluster = &start; cluster <= &end; ++cluster) {
         if (!cluster->run().isPlaceholder() && !cluster->run().isCursiveScript()) {
@@ -224,6 +230,64 @@ TextLine::TextLine(ParagraphImpl* owner,
             break;
         }
     }
+}
+
+TextLine::Edge TextLine::findEdge(bool left) const {
+    Edge edge;
+    bool found = false;
+    SkSpan<const size_t> runs(fRunsInVisualOrder.data(), fRunsInVisualOrder.size());
+    directional_for_each(runs, left, [&](size_t runIndex) {
+        if (found) {
+            return;
+        }
+        const Run& run = fOwner->run(runIndex);
+        ClusterRange range(std::max(run.clusterRange().start, fClusterRange.start),
+                           std::min(run.clusterRange().end, fClusterRange.end));
+        if (range.start >= range.end) {
+            return;
+        }
+        const bool forward = left == run.leftToRight();
+        for (size_t i = 0; i < range.end - range.start; ++i) {
+            const Cluster& cluster = fOwner->cluster(forward ? range.start + i : range.end - 1 - i);
+            if (cluster.isInvisible()) {
+                continue;
+            }
+            // There is no letter spacing around a placeholder
+            edge = {runIndex,
+                    left ? cluster.startPos() : cluster.endPos(),
+                    cluster.getHalfLetterSpacing()};
+            found = true;
+            return;
+        }
+    });
+    return edge;
+}
+
+void TextLine::excludeEdgeSpacing(SkScalar width, bool left, bool right) {
+    fLeftEdge = left ? this->findEdge(true) : Edge();
+    fRightEdge = right ? this->findEdge(false) : Edge();
+    fAdvance.fX = width - fLeftEdge.fSpacing - fRightEdge.fSpacing;
+}
+
+SkScalar TextLine::edgeShift(const Run* run, size_t pos) const {
+    if (run->isEllipsis()) {
+        // Not one of the paragraph's runs, so its index is meaningless
+        return 0;
+    }
+    SkScalar shift = 0;
+    if (run->index() == fLeftEdge.fRunIndex && pos <= fLeftEdge.fPos) {
+        shift += fLeftEdge.fSpacing;
+    }
+    if (run->index() == fRightEdge.fRunIndex && pos >= fRightEdge.fPos) {
+        shift -= fRightEdge.fSpacing;
+    }
+    return shift;
+}
+
+SkScalar TextLine::clusterWidth(const Cluster* cluster) const {
+    const Run* run = &cluster->run();
+    return cluster->width() + this->edgeShift(run, cluster->endPos()) -
+           this->edgeShift(run, cluster->startPos());
 }
 
 void TextLine::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
@@ -305,7 +369,9 @@ void TextLine::ensureTextBlobCachePopulated() {
         ClipContext context = {/*run=*/&run,
                                /*pos=*/glyphs.start,
                                /*size=*/glyphs.width(),
-                               /*fTextShift=*/-run.positionX(glyphs.start), // starting position
+                               // starting position
+                               /*fTextShift=*/-run.positionX(glyphs.start) -
+                                       this->edgeShift(&run, glyphs.start),
                                /*clip=*/clip,                               // entire line
                                /*fExcludedTrailingSpaces=*/0.0f,            // no need for that
                                /*clippingNeeded=*/false};                   // no need for that
@@ -515,7 +581,7 @@ void TextLine::justify(SkScalar maxWidth) {
                     ++whitespacePatches;
                 }
                 whitespacePatch = !leadingWhitespaces;
-                whitespaceLen += cluster->width();
+                whitespaceLen += this->clusterWidth(cluster);
             } else if (cluster->isIdeographic()) {
                 // Whitespace break before and after
                 if (!whitespacePatch && index != 0) {
@@ -529,7 +595,7 @@ void TextLine::justify(SkScalar maxWidth) {
                 whitespacePatch = false;
                 leadingWhitespaces = false;
             }
-            textLen += cluster->width();
+            textLen += this->clusterWidth(cluster);
             return true;
         });
 
@@ -572,7 +638,7 @@ void TextLine::justify(SkScalar maxWidth) {
                 whitespacePatch = true;
                 --whitespacePatches;
             }
-            shift -= cluster->width();
+            shift -= this->clusterWidth(cluster);
         } else if (cluster->isIdeographic()) {
             if (!whitespacePatch && index != 0) {
                 shift += step;
@@ -632,7 +698,11 @@ void TextLine::createEllipsis(SkScalar maxWidth, const SkString& ellipsis, bool)
     // Replace some clusters with the ellipsis
     // Go through the clusters in the reverse logical order
     // taking off cluster by cluster until the ellipsis fits
-    SkScalar width = fAdvance.fX;
+    // The ellipsis takes the place of one of the edges, so there is no spacing to exclude there
+    const bool ltr = fOwner->paragraphStyle().getTextDirection() == TextDirection::kLtr;
+    const SkScalar spacingAtEllipsis = ltr ? fRightEdge.fSpacing : fLeftEdge.fSpacing;
+    const SkScalar spacingAtOtherEdge = ltr ? fLeftEdge.fSpacing : fRightEdge.fSpacing;
+    SkScalar width = fAdvance.fX + spacingAtEllipsis;
     RunIndex lastRun = EMPTY_RUN;
     std::unique_ptr<Run> ellipsisRun;
     for (auto clusterIndex = fGhostClusterRange.end; clusterIndex > fGhostClusterRange.start; --clusterIndex) {
@@ -668,6 +738,10 @@ void TextLine::createEllipsis(SkScalar maxWidth, const SkString& ellipsis, bool)
         fText.end = cluster.textRange().end;
         fTextIncludingNewlines.end = cluster.textRange().end;
         fTextExcludingSpaces.end = cluster.textRange().end;
+        if (fOwner->paragraphStyle().getTrimLetterSpacingAtLineEdges()) {
+            // Removing clusters could have changed the other edge, too
+            this->excludeEdgeSpacing(width + spacingAtOtherEdge, /*left=*/ltr, /*right=*/!ltr);
+        }
         break;
     }
 
@@ -679,6 +753,7 @@ void TextLine::createEllipsis(SkScalar maxWidth, const SkString& ellipsis, bool)
         fTextIncludingNewlines.end = fTextIncludingNewlines.start;
         fTextExcludingSpaces.end = fTextExcludingSpaces.start;
         fAdvance.fX = 0;
+        fLeftEdge = fRightEdge = Edge();
     }
 }
 
@@ -958,7 +1033,8 @@ TextLine::ClipContext TextLine::measureTextInsideOneRun(TextRange textRange,
     }
     result.pos = start->startPos();
     result.size = (end->isHardBreak() ? end->startPos() : end->endPos()) - start->startPos();
-    auto textStartInRun = run->positionX(start->startPos());
+    auto textStartInRun = run->positionX(start->startPos()) +
+                          this->edgeShift(run, start->startPos());
     auto textStartInLine = runOffsetInLine + textOffsetInRunInLine;
     if (!run->leftToRight()) {
         std::swap(start, end);
@@ -972,6 +1048,10 @@ TextLine::ClipContext TextLine::measureTextInsideOneRun(TextRange textRange,
         }
     }
 */
+    auto widthInLine = [&]() {
+        return run->calculateWidth(result.pos, result.pos + result.size, false) +
+               this->edgeShift(run, result.pos + result.size) - this->edgeShift(run, result.pos);
+    };
     // Calculate the clipping rectangle for the text with cluster edges
     // There are 2 cases:
     // EOL (when we expect the last cluster clipped without any spaces)
@@ -980,7 +1060,7 @@ TextLine::ClipContext TextLine::measureTextInsideOneRun(TextRange textRange,
     result.clip =
             SkRect::MakeXYWH(0,
                              sizes().runTop(run, this->fAscentStyle),
-                             run->calculateWidth(result.pos, result.pos + result.size, false),
+                             widthInLine(),
                              run->calculateHeight(this->fAscentStyle,this->fDescentStyle));
 
     // When a style boundary splits a grapheme cluster (base + combining marks), isolate
@@ -1026,9 +1106,9 @@ TextLine::ClipContext TextLine::measureTextInsideOneRun(TextRange textRange,
             result.clip = SkRect::MakeXYWH(
                     0,
                     sizes().runTop(run, this->fAscentStyle),
-                    run->calculateWidth(result.pos, result.pos + result.size, false),
+                    widthInLine(),
                     run->calculateHeight(this->fAscentStyle, this->fDescentStyle));
-            textStartInRun = run->positionX(result.pos);
+            textStartInRun = run->positionX(result.pos) + this->edgeShift(run, result.pos);
         }
     }
 
@@ -1039,6 +1119,16 @@ TextLine::ClipContext TextLine::measureTextInsideOneRun(TextRange textRange,
              result.clip.fLeft, result.clip.fRight, leftCorrection, rightCorrection);
      */
     result.clippingNeeded = leftCorrection != 0 || rightCorrection != 0;
+    // The corrections are relative to the whole cluster, including the spacing that is excluded
+    // from the line
+    if (leftCorrection != 0) {
+        leftCorrection += run->leftToRight() ? -this->edgeShift(run, start->startPos())
+                                             : this->edgeShift(run, start->endPos());
+    }
+    if (rightCorrection != 0) {
+        rightCorrection += run->leftToRight() ? this->edgeShift(run, end->endPos())
+                                              : -this->edgeShift(run, end->startPos());
+    }
     if (run->leftToRight()) {
         result.clip.fLeft += leftCorrection;
         result.clip.fRight -= rightCorrection;
@@ -1664,9 +1754,12 @@ PositionWithAffinity TextLine::getGlyphPositionAtCoordinate(SkScalar dx) {
                 // Find the glyph position in the run that is the closest left of our point
                 // TODO: binary search
                 size_t found = context.pos;
+                auto positionInRun = [&](size_t pos) {
+                    return context.run->positionX(pos) + this->edgeShift(context.run, pos);
+                };
                 for (size_t index = context.pos; index < context.pos + context.size; ++index) {
                     // TODO: this rounding is done to match Flutter tests. Must be removed..
-                    auto end = context.run->positionX(index) + context.fTextShift + offsetX;
+                    auto end = positionInRun(index) + context.fTextShift + offsetX;
                     if (fOwner->getApplyRoundingHack()) {
                         end = littleRound(end);
                     }
@@ -1680,8 +1773,8 @@ PositionWithAffinity TextLine::getGlyphPositionAtCoordinate(SkScalar dx) {
                     found = index;
                 }
 
-                SkScalar glyphemePosLeft = context.run->positionX(found) + context.fTextShift + offsetX;
-                SkScalar glyphemesWidth = context.run->positionX(found + 1) - context.run->positionX(found);
+                SkScalar glyphemePosLeft = positionInRun(found) + context.fTextShift + offsetX;
+                SkScalar glyphemesWidth = positionInRun(found + 1) - positionInRun(found);
 
                 // Find the grapheme range that contains the point
                 auto clusterIndex8 = context.run->globalClusterIndex(found);
