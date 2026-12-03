@@ -142,6 +142,7 @@ public:
     void addSpacesAtTheEnd(SkScalar space, Cluster* cluster);
     SkScalar addLetterSpacesEvenly(SkScalar space, Cluster* cluster);
     SkScalar addLetterSpacesEvenly(SkScalar space);
+    void centerInLetterSpacing(size_t start, size_t end, SkScalar space);
     void shift(const Cluster* cluster, SkScalar offset);
     void extend(const Cluster* cluster, SkScalar offset);
 
@@ -155,6 +156,12 @@ public:
     SkScalar calculateWidth(size_t start, size_t end, bool clip) const;
 
     void copyTo(SkTextBlobBuilder& builder, size_t pos, size_t size) const;
+
+    // The positions for the visitors that ignore the glyph offsets, except for when the offsets
+    // also contain the letter spacing
+    SkPoint* glyphPositions(size_t pos,
+                            size_t size,
+                            skia_private::AutoSTArray<16, SkPoint>* storage) const;
 
     template<typename Visitor>
     void iterateThroughClustersInTextOrder(Visitor visitor);
@@ -344,6 +351,9 @@ public:
     bool isHardBreak() const { return fIsHardBreak; }
     bool isIdeographic() const { return fIsIdeographic; }
 
+    // Takes no space on the line, so it can't be the edge of the line
+    bool isInvisible() const;
+
     bool isSoftBreak() const;
     bool isSoftHyphen() const;
     bool isGraphemeBreak() const;
@@ -353,6 +363,7 @@ public:
     SkScalar width() const { return fWidth; }
     size_t size() const { return fEnd - fStart; }
 
+    // Half of the letter spacing that was added to the cluster's width after each of its glyphs
     void setHalfLetterSpacing(SkScalar halfLetterSpacing) { fHalfLetterSpacing = halfLetterSpacing; }
     SkScalar getHalfLetterSpacing() const { return fHalfLetterSpacing; }
 
