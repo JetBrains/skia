@@ -104,6 +104,19 @@ void Run::copyTo(SkTextBlobBuilder& builder, size_t pos, size_t size) const {
     }
 }
 
+SkPoint* Run::glyphPositions(size_t pos,
+                             size_t size,
+                             skia_private::AutoSTArray<16, SkPoint>* storage) const {
+    if (!fOwner->paragraphStyle().getTrimLetterSpacingAtLineEdges()) {
+        return &fPositions[pos];
+    }
+    storage->reset(SkToInt(size));
+    for (size_t i = 0; i < size; ++i) {
+        (*storage)[i] = fPositions[pos + i] + fOffsets[pos + i];
+    }
+    return storage->data();
+}
+
 // Find a cluster range from text range (within one run)
 // Cluster range is normalized ([start:end) start < end regardless of TextDirection
 // Boolean value in triple indicates whether the cluster range was found or not
@@ -172,7 +185,20 @@ void Run::addSpacesAtTheEnd(SkScalar space, Cluster* cluster) {
     cluster->space(space);
 }
 
+// Positions are the boundaries between the letter spaced glyphs, and the offsets place the glyphs
+// between these boundaries
+void Run::centerInLetterSpacing(size_t start, size_t end, SkScalar space) const
+{
+    if (!fOwner->paragraphStyle().getTrimLetterSpacingAtLineEdges()) {
+        return;
+    }
+    for (size_t i = start; i < end; ++i) {
+        fOffsets[i].fX += space / 2;
+    }
+}
+
 SkScalar Run::addLetterSpacesEvenly(SkScalar space) {
+    this->centerInLetterSpacing(0, this->size(), space);
     SkScalar shift = 0;
     for (size_t i = 0; i < this->size(); ++i) {
         fPositions[i].fX += shift;
@@ -184,6 +210,7 @@ SkScalar Run::addLetterSpacesEvenly(SkScalar space) {
 }
 
 SkScalar Run::addLetterSpacesEvenly(SkScalar space, Cluster* cluster) {
+    this->centerInLetterSpacing(cluster->startPos(), cluster->endPos(), space);
     // Offset all the glyphs in the cluster
     SkScalar shift = 0;
     for (size_t i = cluster->startPos(); i < cluster->endPos(); ++i) {
@@ -393,6 +420,13 @@ Run& Cluster::run() const {
 SkFont Cluster::font() const {
     SkASSERT(fRunIndex < fOwner->runs().size());
     return fOwner->run(fRunIndex).font();
+}
+
+bool Cluster::isInvisible() const {
+    if (fRunIndex == EMPTY_RUN || fIsHardBreak) {
+        return true;
+    }
+    return fWidth == 0 && fHalfLetterSpacing == 0 && !this->run().isPlaceholder();
 }
 
 bool Cluster::isSoftBreak() const {

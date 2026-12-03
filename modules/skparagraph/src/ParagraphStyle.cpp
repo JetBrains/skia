@@ -38,6 +38,7 @@ bool ParagraphStyle::almostEquals(const ParagraphStyle& rhs) const {
            this->fReplaceTabCharacters == rhs.fReplaceTabCharacters &&
            this->fFakeMissingFontStyles == rhs.fFakeMissingFontStyles &&
            this->fApplyRoundingHack == rhs.fApplyRoundingHack &&
+           this->fTrimLetterSpacingAtLineEdges == rhs.fTrimLetterSpacingAtLineEdges &&
            this->fRenderSoftHyphens == rhs.fRenderSoftHyphens &&
            this->fSoftHyphenString == rhs.fSoftHyphenString;
 }

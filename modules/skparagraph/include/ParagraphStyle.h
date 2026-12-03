@@ -151,6 +151,14 @@ struct ParagraphStyle {
     bool getLetterSpacingByCSSSpec() const { return fLetterSpacingByCSSSpec; }
     void setLetterSpacingByCSSSpec(bool value) { fLetterSpacingByCSSSpec = value; }
 
+    // When true, letter spacing is only added between characters: half of it on each side of a
+    // character, but none at the visual left and right edges of a line. Line widths, intrinsic
+    // widths, line breaking, alignment and text boxes all exclude the spacing at the edges.
+    // When false (the default), every character is followed by its whole letter spacing, including
+    // the last one on the line.
+    bool getTrimLetterSpacingAtLineEdges() const { return fTrimLetterSpacingAtLineEdges; }
+    void setTrimLetterSpacingAtLineEdges(bool value) { fTrimLetterSpacingAtLineEdges = value; }
+
     const TextIndent& getTextIndent() const { return fTextIndent; }
     void setTextIndent(const TextIndent& textIndent) { fTextIndent = textIndent; }
 
@@ -181,6 +189,7 @@ private:
     bool fFakeMissingFontStyles;
     bool fApplyRoundingHack = true;
     bool fLetterSpacingByCSSSpec = false;
+    bool fTrimLetterSpacingAtLineEdges = false;
     bool fRenderSoftHyphens = false;
     SkString fSoftHyphenString = SkString("-");
 
