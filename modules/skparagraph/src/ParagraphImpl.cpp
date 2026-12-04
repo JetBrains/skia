@@ -698,10 +698,11 @@ bool ParagraphImpl::shapeTextIntoEndlessLine() {
 
 void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
 
+    SkScalar firstLineIndent = this->paragraphStyle().getTextIndent().getFirstLine();
     if (!fHasLineBreaks &&
         !fHasWhitespacesInside &&
         fPlaceholders.size() == 1 &&
-        fRuns.size() == 1 && fRuns[0].fAdvance.fX <= maxWidth) {
+        fRuns.size() == 1 && fRuns[0].fAdvance.fX <= maxWidth - firstLineIndent) {
         // This is a short version of a line breaking when we know that:
         // 1. We have only one line of text
         // 2. It's shaped into a single run
@@ -748,9 +749,7 @@ void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
         advance.fY = metrics.height();
         auto clusterRange = ClusterRange(0, trailingSpaces);
         auto clusterRangeWithGhosts = ClusterRange(0, this->clusters().size() - 1);
-        TextIndent indent = this->paragraphStyle().getTextIndent();
-        SkScalar lineIndent = indent.getFirstLine();
-        this->addLine(SkPoint::Make(0, 0), lineIndent, advance,
+        this->addLine(SkPoint::Make(0, 0), firstLineIndent, advance,
                       textExcludingSpaces, textRange, textRange,
                       clusterRange, clusterRangeWithGhosts, run.advance().x(),
                       metrics);
@@ -786,7 +785,7 @@ void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
                 // TODO: Take in account clipped edges
                 auto& line = this->addLine(offset, indent, advance, textExcludingSpaces, text, textWithNewlines, clusters, clustersWithGhosts, widthWithSpaces, metrics);
                 if (addEllipsis) {
-                    line.createEllipsis(maxWidth, this->getEllipsis(), true);
+                    line.createEllipsis(maxWidth - indent, this->getEllipsis(), true);
                 }
                 if (this->paragraphStyle().getRenderSoftHyphens()) {
                     line.createSoftHyphen();

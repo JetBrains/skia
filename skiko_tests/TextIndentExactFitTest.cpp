@@ -24,7 +24,10 @@ struct Params {
     SkScalar letterSpacing = 0;
     TextAlign align = TextAlign::kLeft;
     TextDirection direction = TextDirection::kLtr;
+    size_t maxLines = 0;
 };
+
+const char* kEllipsis = "\u2026";
 
 class ExactFitFixture {
 public:
@@ -44,6 +47,10 @@ public:
         TextIndent textIndent;
         textIndent.setFirstLine(params.indent);
         style.setTextIndent(textIndent);
+        if (params.maxLines > 0) {
+            style.setMaxLines(params.maxLines);
+            style.setEllipsis(SkString(kEllipsis));
+        }
 
         TextStyle textStyle;
         textStyle.setFontFamilies({SkString("Roboto")});
@@ -61,6 +68,7 @@ public:
     SkScalar measure(const char* text, Params params) const {
         params.indent = 0;
         params.align = TextAlign::kLeft;
+        params.maxLines = 0;
         auto paragraph = this->build(text, params);
         paragraph->layout(10000);
         return paragraph->getMaxIntrinsicWidth();
@@ -207,5 +215,63 @@ DEF_TEST_SKIKO(ExactFitWithoutIndent_justifyKeepsGaps, reporter) {
         SkScalar actual = charLeft(justified.get(), index);
         REPORTER_ASSERT(reporter, SkScalarNearlyEqual(actual, expected, 0.01f),
                         "char %u: left=%f, expected %f", index, actual, expected);
+    }
+}
+
+DEF_TEST_SKIKO(TextIndent_ellipsizedLineFitsWithIndent, reporter) {
+    ExactFitFixture fixture;
+    REQUIRE_FONTS(reporter, fixture)
+
+    const char* text = "Hello World Hello World Hello World Hello World";
+    for (auto direction : {TextDirection::kLtr, TextDirection::kRtl}) {
+        Params params;
+        params.indent = 44;
+        params.direction = direction;
+        params.align = TextAlign::kStart;
+        params.maxLines = 1;
+        SkScalar ellipsisWidth = fixture.measure(kEllipsis, params);
+        int failures = 0;
+        for (int step = 0; step < 300; ++step) {
+            SkScalar width = 100 + step * 0.37f;
+            auto paragraph = fixture.build(text, params);
+            paragraph->layout(width);
+            auto metrics = lineMetrics(paragraph.get());
+            REPORTER_ASSERT(reporter, metrics.size() == 1 && paragraph->didExceedMaxLines());
+            SkScalar left = metrics[0].fLeft;
+            SkScalar right = left + metrics[0].fWidth + ellipsisWidth;
+            bool ltr = direction == TextDirection::kLtr;
+            SkScalar minLeft = ltr ? params.indent : 0;
+            SkScalar maxRight = ltr ? width : width - params.indent;
+            if (left < minLeft - 0.01f || right > maxRight + 0.01f) {
+                if (failures++ == 0) {
+                    ERRORF(reporter, "direction=%d width=%f: line spans [%f, %f], expected [%f, %f]",
+                           (int)direction, width, left, right, minLeft, maxRight);
+                }
+            }
+        }
+        REPORTER_ASSERT(reporter, failures == 0, "direction=%d: %d of 300 widths failed",
+                        (int)direction, failures);
+    }
+}
+
+// A single word takes a shortcut through line breaking, which must also leave room for the indent.
+DEF_TEST_SKIKO(TextIndent_singleWordFitsWithIndent, reporter) {
+    ExactFitFixture fixture;
+    REQUIRE_FONTS(reporter, fixture)
+
+    const char* word = "Supercalifragilistic";
+    Params params;
+    params.indent = 44;
+    SkScalar wordWidth = fixture.measure(word, params);
+    for (SkScalar width : {wordWidth + params.indent, wordWidth + 20}) {
+        auto paragraph = fixture.build(word, params);
+        paragraph->layout(width);
+        auto metrics = lineMetrics(paragraph.get());
+        REPORTER_ASSERT(reporter, !metrics.empty());
+        SkScalar right = metrics[0].fLeft + metrics[0].fWidth;
+        REPORTER_ASSERT(reporter,
+                        SkScalarNearlyEqual(metrics[0].fLeft, params.indent, 0.01f) &&
+                                right <= width + 0.01f,
+                        "width=%f: first line spans [%f, %f]", width, metrics[0].fLeft, right);
     }
 }
