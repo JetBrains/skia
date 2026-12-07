@@ -67,7 +67,7 @@ public:
     /**
      * Together these two functions flush all queued up draws to GrCommandBuffer.
      */
-    void onPrepare(GrOpFlushState* flushState) override;
+    bool onPrepare(GrOpFlushState* flushState) override;
     ExecutionResult onExecute(GrOpFlushState* flushState) override;
 
     void addSampledTexture(GrSurfaceProxy* proxy) {
@@ -287,7 +287,7 @@ private:
     bool fMustPreserveStencil = false;
     bool fCannotMergeBackward = false;
 
-    uint32_t fLastClipStackGenID = SK_InvalidUniqueID;
+    uint64_t fLastClipStackGenID = SK_InvalidUniqueID;
     SkIRect fLastDevClipBounds;
     int fLastClipNumAnalyticElements;
 

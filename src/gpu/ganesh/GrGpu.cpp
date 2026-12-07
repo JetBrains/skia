@@ -49,7 +49,13 @@ void GrGpu::initCaps(sk_sp<const GrCaps> caps) {
     fCaps = std::move(caps);
 }
 
-void GrGpu::disconnect(DisconnectType type) {}
+void GrGpu::disconnect(DisconnectType type) {
+    // The context is going away (abandoned or cleanly torn down) and nothing
+    // will ever be submitted again.  Deliver the pending submitted-procs now,
+    // while the clients that registered them can still be alive, instead of
+    // deferring them to ~GrGpu() at an arbitrary later time.
+    this->callSubmittedProcs(false);
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -355,6 +361,11 @@ sk_sp<GrTexture> GrGpu::wrapRenderableBackendTexture(const GrBackendTexture& bac
         backendTex.height() > caps->maxRenderTargetSize()) {
         return nullptr;
     }
+    sampleCnt = caps->getRenderTargetSampleCount(
+            sampleCnt, backendTex.getBackendFormat(), backendTex.dimensions());
+    if (!sampleCnt) {
+        return nullptr;
+    }
     sk_sp<GrTexture> tex =
             this->onWrapRenderableBackendTexture(backendTex, sampleCnt, ownership, cacheable);
     SkASSERT(!tex || tex->asRenderTarget());
@@ -369,7 +380,11 @@ sk_sp<GrRenderTarget> GrGpu::wrapBackendRenderTarget(const GrBackendRenderTarget
 
     const GrCaps* caps = this->caps();
 
-    if (!caps->isFormatRenderable(backendRT.getBackendFormat(), backendRT.sampleCnt())) {
+    // Check that the format is renderable and that any multisampled attachment (including a
+    // Skia-managed stencil companion) fits within the 32-bit byte limit.
+    if (!caps->isFormatRenderable(backendRT.getBackendFormat(), backendRT.sampleCnt()) ||
+        !caps->getRenderTargetSampleCount(
+                backendRT.sampleCnt(), backendRT.getBackendFormat(), backendRT.dimensions())) {
         return nullptr;
     }
 

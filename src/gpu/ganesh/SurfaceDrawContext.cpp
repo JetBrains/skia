@@ -1494,7 +1494,7 @@ void SurfaceDrawContext::drawDrawable(std::unique_ptr<SkDrawable::GpuDrawHandler
     this->addOp(std::move(op));
 }
 
-void SurfaceDrawContext::setLastClip(uint32_t clipStackGenID,
+void SurfaceDrawContext::setLastClip(uint64_t clipStackGenID,
                                      const SkIRect& devClipBounds,
                                      int numClipAnalyticElements) {
     auto opsTask = this->getOpsTask();
@@ -1503,7 +1503,7 @@ void SurfaceDrawContext::setLastClip(uint32_t clipStackGenID,
     opsTask->fLastClipNumAnalyticElements = numClipAnalyticElements;
 }
 
-bool SurfaceDrawContext::mustRenderClip(uint32_t clipStackGenID,
+bool SurfaceDrawContext::mustRenderClip(uint64_t clipStackGenID,
                                         const SkIRect& devClipBounds,
                                         int numClipAnalyticElements) {
     auto opsTask = this->getOpsTask();
@@ -2113,6 +2113,7 @@ bool SurfaceDrawContext::setupDstProxyView(const SkRect& opBounds,
         SkIRect conservativeDrawBounds = opBounds.roundOut();
         conservativeDrawBounds.outset(1, 1);
         SkAssertResult(copyRect.intersect(conservativeDrawBounds));
+        dstProxyView->setValidBounds(copyRect);
     }
 
     SkIPoint dstOffset;
