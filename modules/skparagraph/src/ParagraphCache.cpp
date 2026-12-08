@@ -205,6 +205,7 @@ uint32_t ParagraphCacheKey::computeHash() const {
     hash = mix(hash, SkGoodHash()(fParagraphStyle.getReplaceTabCharacters() ? 1 : 0));
     hash = mix(hash, SkGoodHash()(fParagraphStyle.fakeMissingFontStyles() ? 1 : 0));
     hash = mix(hash, SkGoodHash()(fParagraphStyle.getLetterSpacingByCSSSpec() ? 1 : 0));
+    hash = mix(hash, SkGoodHash()(fParagraphStyle.getTrimLetterSpacingAtLineEdges() ? 1 : 0));
 
     auto& textStyle = fParagraphStyle.getTextStyle();
     hash = mix(hash, SkGoodHash()(textStyle.getFontEdging()));

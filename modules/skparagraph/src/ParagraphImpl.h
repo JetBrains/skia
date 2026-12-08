@@ -234,6 +234,13 @@ public:
 
     BlockRange findAllBlocks(TextRange textRange);
 
+    // The letter spacing to exclude from the width of the text between the two clusters
+    // (inclusive, in the logical order) when that text is a line or a word on its own
+    SkScalar edgeLetterSpacing(const Cluster* first, const Cluster* last) const;
+    // Whether all the visible text has the same letter spacing at its edges. Otherwise a word can
+    // get narrower as it gets longer: after a letter with negative spacing, for example
+    bool hasUniformEdgeLetterSpacing() const { return fUniformEdgeLetterSpacing; }
+
     void resetShifts() {
         for (auto& run : fRuns) {
             run.resetJustificationShifts();
@@ -256,6 +263,7 @@ private:
     friend class OneLineShaper;
 
     void computeEmptyMetrics();
+    void findVisibleClusters();
 
     // Input
     skia_private::TArray<StyleBlock<SkScalar>> fLetterSpaceStyles;
@@ -275,6 +283,12 @@ private:
     skia_private::TArray<SkUnicode::CodeUnitFlags, true> fCodeUnitProperties;
     skia_private::TArray<size_t, true> fClustersIndexFromCodeUnit;
     std::vector<size_t> fWords;
+    // For every cluster, the nearest visible cluster at or after it and at or before it
+    // (EMPTY_CLUSTER if there is none), so that edgeLetterSpacing doesn't have to skip the
+    // invisible ones. Empty unless there is letter spacing to trim at the edges of lines
+    std::vector<ClusterIndex> fVisibleClusterAtOrAfter;
+    std::vector<ClusterIndex> fVisibleClusterAtOrBefore;
+    bool fUniformEdgeLetterSpacing = true;
     std::vector<SkUnicode::BidiRegion> fBidiRegions;
     // These two arrays are used in measuring methods (getRectsForRange, getGlyphPositionAtCoordinate)
     // They are filled lazily whenever they need and cached

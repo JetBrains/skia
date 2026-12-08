@@ -437,9 +437,11 @@ void ParagraphImpl::applySpacingAndBuildClusterTable() {
 
         this->buildClusterTable();
 
-        // This is something Flutter requires
-        for (auto& cluster : fClusters) {
-            cluster.setHalfLetterSpacing(style.getLetterSpacing() / 2);
+        if (!fParagraphStyle.getTrimLetterSpacingAtLineEdges() || !run.isCursiveScript()) {
+            // This is something Flutter requires (it runs with letter spacing at line edges)
+            for (auto& cluster : fClusters) {
+                cluster.setHalfLetterSpacing(style.getLetterSpacing() / 2);
+            }
         }
 
         return;
@@ -513,6 +515,71 @@ void ParagraphImpl::applySpacingAndBuildClusterTable() {
                 soFarWhitespacesOnly = false;
             }
         });
+    }
+}
+
+SkScalar ParagraphImpl::edgeLetterSpacing(const Cluster* first, const Cluster* last) const {
+    if (!fParagraphStyle.getTrimLetterSpacingAtLineEdges()) {
+        return 0;
+    }
+    // The range can be empty (with last just before first, which may be outside the clusters)
+    if (fVisibleClusterAtOrAfter.empty() || first > last) {
+        return 0;
+    }
+    SkASSERT(first >= fClusters.data() && last < fClusters.data() + fClusters.size());
+    ClusterIndex visibleFirst = fVisibleClusterAtOrAfter[first - fClusters.data()];
+    ClusterIndex visibleLast = fVisibleClusterAtOrBefore[last - fClusters.data()];
+    if (visibleFirst == EMPTY_CLUSTER || visibleLast == EMPTY_CLUSTER || visibleFirst > visibleLast) {
+        return 0;
+    }
+    return fClusters[visibleFirst].getHalfLetterSpacing() +
+           fClusters[visibleLast].getHalfLetterSpacing();
+}
+
+void ParagraphImpl::findVisibleClusters() {
+    fVisibleClusterAtOrAfter.clear();
+    fVisibleClusterAtOrBefore.clear();
+    fUniformEdgeLetterSpacing = true;
+    if (!fParagraphStyle.getTrimLetterSpacingAtLineEdges()) {
+        return;
+    }
+    bool hasLetterSpacing = false;
+    for (const Cluster& cluster : fClusters) {
+        if (cluster.getHalfLetterSpacing() != 0) {
+            hasLetterSpacing = true;
+            break;
+        }
+    }
+    if (!hasLetterSpacing) {
+        // There is nothing to trim
+        return;
+    }
+    const size_t count = fClusters.size();
+    fVisibleClusterAtOrAfter.resize(count);
+    fVisibleClusterAtOrBefore.resize(count);
+    ClusterIndex visible = EMPTY_CLUSTER;
+    for (size_t i = count; i-- > 0;) {
+        if (!fClusters[i].isInvisible()) {
+            visible = i;
+        }
+        fVisibleClusterAtOrAfter[i] = visible;
+    }
+    visible = EMPTY_CLUSTER;
+    const Cluster* visibleText = nullptr;
+    for (size_t i = 0; i < count; ++i) {
+        const Cluster& cluster = fClusters[i];
+        if (!cluster.isInvisible()) {
+            visible = i;
+            // Placeholders are never a part of a word
+            if (!cluster.run().isPlaceholder()) {
+                if (visibleText != nullptr &&
+                    cluster.getHalfLetterSpacing() != visibleText->getHalfLetterSpacing()) {
+                    fUniformEdgeLetterSpacing = false;
+                }
+                visibleText = &cluster;
+            }
+        }
+        fVisibleClusterAtOrBefore[i] = visible;
     }
 }
 
@@ -700,12 +767,26 @@ bool ParagraphImpl::shapeTextIntoEndlessLine() {
 }
 
 void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
+    // Not when the clusters are built: they can come from the cache
+    this->findVisibleClusters();
+
+    // Only used in the short version, where the text is a single line
+    SkScalar edgeSpacing = 0;
+    if (fRuns.size() == 1 && fClusters.size() > 1) {
+        // The last cluster is an empty one that marks the end of the text
+        const Cluster* first = &fClusters[0];
+        const Cluster* last = &fClusters[fClusters.size() - 2];
+        while (last >= first && last->isWhitespaceBreak()) {
+            --last;
+        }
+        edgeSpacing = this->edgeLetterSpacing(first, last);
+    }
 
     SkScalar firstLineIndent = this->paragraphStyle().getTextIndent().getFirstLine();
     if (!fHasLineBreaks &&
         !fHasWhitespacesInside &&
         fPlaceholders.size() == 1 &&
-        fRuns.size() == 1 && fRuns[0].fAdvance.fX <= maxWidth - firstLineIndent) {
+        fRuns.size() == 1 && fRuns[0].fAdvance.fX - edgeSpacing <= maxWidth - firstLineIndent) {
         // This is a short version of a line breaking when we know that:
         // 1. We have only one line of text
         // 2. It's shaped into a single run
@@ -757,10 +838,12 @@ void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
                       clusterRange, clusterRangeWithGhosts, run.advance().x(),
                       metrics);
 
-        fLongestLine = nearlyZero(advance.fX) ? run.advance().fX : advance.fX;
+        // The line has excluded the spacing at its edges on its own
+        advance.fX -= edgeSpacing;
+        fLongestLine = nearlyZero(advance.fX) ? run.advance().fX - edgeSpacing : advance.fX;
         fHeight = advance.fY;
         fWidth = maxWidth;
-        fMaxIntrinsicWidth = run.advance().fX;
+        fMaxIntrinsicWidth = run.advance().fX - edgeSpacing;
         fMinIntrinsicWidth = advance.fX;
         fAlphabeticBaseline = fLines.empty() ? fEmptyMetrics.alphabeticBaseline() : fLines.front().alphabeticBaseline();
         fIdeographicBaseline = fLines.empty() ? fEmptyMetrics.ideographicBaseline() : fLines.front().ideographicBaseline();
@@ -1579,13 +1662,14 @@ void ParagraphImpl::extendedVisit(const ExtendedVisitor& visitor) {
                         }
                         clusterPtr = &clusterStorage[0];
                     }
+                    AutoSTArray<16, SkPoint> positions;
                     const Paragraph::ExtendedVisitorInfo info = {
                         run->font(),
                         offset,
                         SkSize::Make(rect.width(), rect.height()),
                         SkToS16(context.size),
                         &run->glyphs()[context.pos],
-                        &run->fGlyphData->positions()[context.pos],
+                        run->glyphPositions(context.pos, context.size, &positions),
                         &glyphBounds[context.pos],
                         clusterPtr,
                         0,  // flags
@@ -1629,13 +1713,17 @@ int ParagraphImpl::getPath(int lineNumber, SkPath* dest) {
                   SkPoint::Make(line.offset().fX + context.fTextShift,
                                 line.offset().fY + correctedBaseline);
               SkRect rect = context.clip.makeOffset(offset);
+              AutoSTArray<16, SkPoint> positions;
               struct Rec {
                   SkPathBuilder* fBuilder;
                   SkPoint fOffset;
                   const SkPoint* fPos;
                   int fNotConverted;
               } rec =
-                  {&builder, SkPoint::Make(rect.left(), rect.top()), &run->positions()[context.pos], 0};
+                  {&builder,
+                   SkPoint::Make(rect.left(), rect.top()),
+                   run->glyphPositions(context.pos, context.size, &positions),
+                   0};
               font.getPaths({&run->glyphs()[context.pos], context.size},
                     [](const SkPath* path, const SkMatrix& mx, void* ctx) {
                         Rec* rec = reinterpret_cast<Rec*>(ctx);
