@@ -3,6 +3,7 @@
 #define Decorations_DEFINED
 
 #include "include/core/SkPath.h"
+#include "include/core/SkPoint.h"
 #include "modules/skparagraph/include/ParagraphPainter.h"
 #include "modules/skparagraph/include/TextStyle.h"
 #include "modules/skparagraph/src/TextLine.h"
@@ -13,7 +14,11 @@ namespace textlayout {
 class Decorations {
     public:
     // origin is how far the painter is translated from where the text is drawn
-    void paint(ParagraphPainter* painter, const TextStyle& textStyle, const TextLine::ClipContext& context, SkScalar baseline, SkVector origin);
+    void paint(ParagraphPainter* painter,
+               const TextStyle& textStyle,
+               const TextLine::ClipContext& context,
+               SkScalar baseline,
+               SkVector origin);
 
     private:
 

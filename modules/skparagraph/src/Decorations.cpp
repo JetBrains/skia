@@ -1,8 +1,11 @@
 // Copyright 2020 Google LLC
+
+#include "modules/skparagraph/src/Decorations.h"
+
+#include "include/core/SkImageFilter.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkShader.h"
-#include "modules/skparagraph/src/Decorations.h"
 
 using namespace skia_private;
 
@@ -23,7 +26,11 @@ void draw_line_as_rect(ParagraphPainter* painter, SkScalar x, SkScalar y, SkScal
 const float kDoubleDecorationSpacing = 3.0f;
 }  // namespace
 
-void Decorations::paint(ParagraphPainter* painter, const TextStyle& textStyle, const TextLine::ClipContext& context, SkScalar baseline, SkVector origin) {
+void Decorations::paint(ParagraphPainter* painter,
+                        const TextStyle& textStyle,
+                        const TextLine::ClipContext& context,
+                        SkScalar baseline,
+                        SkVector origin) {
     if (textStyle.getDecorationType() == TextDecoration::kNoDecoration) {
         return;
     }
@@ -44,14 +51,15 @@ void Decorations::paint(ParagraphPainter* painter, const TextStyle& textStyle, c
                             context.run->baselineShift()
                           : context.run->correctAscent());
 
-        bool drawGaps = textStyle.getDecorationMode() == TextDecorationMode::kGaps &&
-                        textStyle.getDecorationType() == TextDecoration::kUnderline;
+        const bool drawGaps = textStyle.getDecorationMode() == TextDecorationMode::kGaps &&
+                              textStyle.getDecorationType() == TextDecoration::kUnderline;
 
         // Gaps, except for wavy decorations, are drawn with the painter translated by fTextShift
-        bool translatedByTextShift =
+        const bool translatedByTextShift =
                 drawGaps && textStyle.getDecorationStyle() != TextDecorationStyle::kWavy;
-        calculatePaint(textStyle,
-                       translatedByTextShift ? origin + SkVector{context.fTextShift, 0} : origin);
+        this->calculatePaint(
+                textStyle,
+                translatedByTextShift ? origin + SkVector{context.fTextShift, 0} : origin);
 
         auto width = context.clip.width();
         SkScalar x = context.clip.left();
@@ -220,21 +228,28 @@ void Decorations::calculatePaint(const TextStyle& textStyle, SkVector origin) {
         ? textStyle.getColor()
         : textStyle.getDecorationColor();
 
-    // Without a decoration color, paint the decorations with the shader the text is painted with
-    sk_sp<SkShader> shader;
+    // Without a decoration color, paint the decorations like the text, unless it is painted with a
+    // paint ID, which only the painter can resolve
+    SkPaint paint(SkColor4f::FromColor(color));
     if (textStyle.getDecorationColor() == SK_ColorTRANSPARENT && textStyle.hasForeground()) {
-        SkPaint foreground = textStyle.getForeground();
-        if (foreground.getShader() != nullptr) {
+        const ParagraphPainter::SkPaintOrID foregroundPaintOrID =
+                textStyle.getForegroundPaintOrID();
+        if (const SkPaint* foreground = std::get_if<SkPaint>(&foregroundPaintOrID)) {
+            paint = *foreground;
             // The text is drawn without translating the painter, so undo the translation for the
-            // shader to line up with the text
-            shader = foreground.refShader()->makeWithLocalMatrix(
-                    SkMatrix::Translate(-origin.fX, -origin.fY));
-            color = foreground.getColor();
+            // shader and the image filter to line up with the text. Mask filters can't be moved,
+            // but only those made from shaders depend on where they are drawn
+            const SkMatrix untranslate = SkMatrix::Translate(-origin);
+            if (const SkShader* shader = paint.getShader()) {
+                paint.setShader(shader->makeWithLocalMatrix(untranslate));
+            }
+            if (const SkImageFilter* imageFilter = paint.getImageFilter()) {
+                paint.setImageFilter(imageFilter->makeWithLocalMatrix(untranslate));
+            }
         }
     }
 
-    fDecorStyle = ParagraphPainter::DecorationStyle(color, fThickness, dashPathEffect,
-                                                    std::move(shader));
+    fDecorStyle = ParagraphPainter::DecorationStyle(std::move(paint), fThickness, dashPathEffect);
 }
 
 void Decorations::calculateWaves(const TextStyle& textStyle, SkRect clip) {
