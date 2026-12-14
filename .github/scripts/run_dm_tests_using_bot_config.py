@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -26,7 +27,7 @@ def dm_wrapper() -> list[str]:
     raise SystemExit(f"Unsupported platform for DM test runner: {sys.platform}")
 
 
-def build_command(configs: list[str], matches: list[str]) -> list[str]:
+def build_command(configs: list[str], matches: list[str], paragraph_fonts: str) -> list[str]:
     wrapper = dm_wrapper()
 
     cmd = [*wrapper, "out/Debug/dm", "-v"]
@@ -35,6 +36,12 @@ def build_command(configs: list[str], matches: list[str]) -> list[str]:
     cmd.extend(["--src", "tests"])
     if matches:
         cmd.extend(["--match", *matches])
+    if paragraph_fonts:
+        # As on Skia's NativeFonts bots. dm looks for the fonts relative to resources/
+        cmd.extend([
+            "--paragraph_fonts", os.path.relpath(paragraph_fonts, "resources"),
+            "--norun_paragraph_tests_needing_system_fonts",
+        ])
     return cmd
 
 
@@ -53,6 +60,11 @@ def parse_args() -> argparse.Namespace:
         help="JSON array of DM --match patterns.",
     )
     parser.add_argument(
+        "--paragraph-fonts",
+        default="",
+        help="Directory with the fonts for the SkParagraph tests, which skip without them.",
+    )
+    parser.add_argument(
         "--print-command",
         action="store_true",
         help="Print the resolved DM command and exit.",
@@ -64,7 +76,7 @@ def main() -> int:
     args = parse_args()
     configs = parse_json_string_list(args.configs_json, "--configs-json")
     matches = parse_json_string_list(args.matches_json, "--matches-json")
-    cmd = build_command(configs, matches)
+    cmd = build_command(configs, matches, args.paragraph_fonts)
 
     if args.print_command:
         print(shlex.join(cmd))

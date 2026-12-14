@@ -25,6 +25,20 @@ jobs:
               # From infra/bots/gen_tasks_logic/dm_flags.go
               - "~^SkRuntimeBlender_Ganesh$" # skbug.com/458193911
               - "~^BigImageTest_Ganesh$"
+              - "~^SkParagraph_CacheSharedGlyphData$"
+              - "~^SkParagraph_InlinePlaceholderBottomParagraph$"
+              - "~^SkParagraph_InlinePlaceholderBreakParagraph$"
+              - "~^SkParagraph_InlinePlaceholderGetRectsParagraph$"
+              - "~^SkParagraph_InlinePlaceholderIdeographicBaselineParagraph$"
+              - "~^SkParagraph_InlinePlaceholderMiddleParagraph$"
+              - "~^SkParagraph_InlinePlaceholderTopParagraph$"
+              - "~^SkParagraph_JustifyRTL$"
+              - "~^SkParagraph_KernScaleParagraph$"
+              - "~^SkParagraph_MultiStyle_Arabic$"
+              - "~^SkParagraph_NearZeroHeightMixedDistribution$"
+              - "~^SkParagraph_RTLFollowedByLTR$"
+              - "~^SkParagraph_SingleLineHeight1$"
+              - "~^SkParagraph_SoftHyphenJustifiedRtlLineWithoutSpacesFitsHyphen$"
           - os: macos-15
             configs:
               - mtl
@@ -48,6 +62,7 @@ jobs:
               - "~^ProcessorCloneTest$" # flaky
               - "~^FilterResult_ganesh_CroppedTransformedTransparencyAffectingColorFilter$"
               - "~^FilterResult_ganesh_CroppedTransformedColorFilter$"
+              - "~^SkParagraph_CacheSharedGlyphData$"
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -78,8 +93,22 @@ jobs:
           bin/gn gen out/Debug
           ./third_party/ninja/ninja -C out/Debug dm -j 8
 
+      # The fonts of Skia's skparagraph bot asset. Creating them clones Skia, so they're cached
+      - name: Restore SkParagraph test fonts
+        id: paragraph-fonts
+        uses: actions/cache@v4
+        with:
+          path: out/paragraph_fonts
+          key: paragraph-fonts-${{ runner.os }}-${{ hashFiles('infra/bots/assets/skparagraph/create.py') }}
+
+      - name: Create SkParagraph test fonts
+        if: steps.paragraph-fonts.outputs.cache-hit != 'true'
+        run: |
+          python3 infra/bots/assets/skparagraph/create.py --target_dir "$GITHUB_WORKSPACE/out/paragraph_fonts"
+
       - name: Run tests
         run: |
           python3 .github/scripts/run_dm_tests_using_bot_config.py \
             --configs-json '${{ toJSON(matrix.configs) }}' \
-            --matches-json '${{ toJSON(matrix.matches) }}'
+            --matches-json '${{ toJSON(matrix.matches) }}' \
+            --paragraph-fonts out/paragraph_fonts
