@@ -221,7 +221,8 @@ private:
     skia_private::STArray<1, size_t, true> fRunsInVisualOrder;
     SkVector fAdvance;                  // Text size
     SkVector fOffset;                   // Text position
-    SkScalar fShift;                    // Let right
+    SkScalar fShift;                    // Horizontal shift after alignment
+    SkScalar fLetterSpacingShift = 0;   // Initial shift before alignment
     SkScalar fIndent;                   // Text indent
     SkScalar fWidthWithSpaces;
     Edge fLeftEdge;

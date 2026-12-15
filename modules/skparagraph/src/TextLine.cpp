@@ -247,6 +247,7 @@ TextLine::TextLine(ParagraphImpl* owner,
             }
         }
     }
+    fLetterSpacingShift = fShift;
 }
 
 TextLine::Edge TextLine::findEdge(bool left) const {
@@ -447,7 +448,7 @@ void TextLine::format(TextAlign align, SkScalar maxWidth) {
     } else if (align == TextAlign::kCenter) {
         fShift = delta / 2 + (isRtl ? 0 : fIndent);
     } else if (align == TextAlign::kLeft) {
-        fShift = fIndent;
+        fShift = fLetterSpacingShift + fIndent;
     }
 }
 
