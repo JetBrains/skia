@@ -210,6 +210,7 @@ private:
     SkVector fAdvance;                  // Text size
     SkVector fOffset;                   // Text position
     SkScalar fShift;                    // Let right
+    SkScalar fLetterSpacingShift;       // Half the letter spacing at the start of the line
     SkScalar fIndent;                   // Text indent
     SkScalar fWidthWithSpaces;
     Edge fLeftEdge;

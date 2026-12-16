@@ -166,6 +166,7 @@ TextLine::TextLine(ParagraphImpl* owner,
         , fAdvance(advance)
         , fOffset(offset)
         , fShift(0.0)
+        , fLetterSpacingShift(0.0)
         , fIndent(indent)
         , fWidthWithSpaces(widthWithSpaces)
         , fEllipsis(nullptr)
@@ -230,6 +231,7 @@ TextLine::TextLine(ParagraphImpl* owner,
             break;
         }
     }
+    fLetterSpacingShift = fShift;
 }
 
 TextLine::Edge TextLine::findEdge(bool left) const {
@@ -414,7 +416,7 @@ void TextLine::format(TextAlign align, SkScalar maxWidth) {
     bool isRtl = fOwner->paragraphStyle().getTextDirection() == TextDirection::kRtl;
     if (align == TextAlign::kJustify) {
         if (!this->endsWithHardLineBreak()) {
-            fShift = (isRtl ? 0 : fIndent);
+            fShift = fLetterSpacingShift + (isRtl ? 0 : fIndent);
             if (delta > 0) {
                 // Right aligns an RTL line without spaces, which sets the shift
                 this->justify(maxWidth - fIndent);
@@ -424,14 +426,14 @@ void TextLine::format(TextAlign align, SkScalar maxWidth) {
             fShift = delta;
         } else {
             // Justify -> Left align
-            fShift = fIndent;
+            fShift = fLetterSpacingShift + fIndent;
         }
     } else if (align == TextAlign::kRight) {
         fShift = delta;
     } else if (align == TextAlign::kCenter) {
         fShift = delta / 2 + (isRtl ? 0 : fIndent);
     } else if (align == TextAlign::kLeft) {
-        fShift = fIndent;
+        fShift = fLetterSpacingShift + fIndent;
     }
 }
 
