@@ -32,13 +32,11 @@ jobs:
               - "~^SkParagraph_InlinePlaceholderIdeographicBaselineParagraph$"
               - "~^SkParagraph_InlinePlaceholderMiddleParagraph$"
               - "~^SkParagraph_InlinePlaceholderTopParagraph$"
-              - "~^SkParagraph_JustifyRTL$"
               - "~^SkParagraph_KernScaleParagraph$"
               - "~^SkParagraph_MultiStyle_Arabic$"
               - "~^SkParagraph_NearZeroHeightMixedDistribution$"
               - "~^SkParagraph_RTLFollowedByLTR$"
               - "~^SkParagraph_SingleLineHeight1$"
-              - "~^SkParagraph_SoftHyphenJustifiedRtlLineWithoutSpacesFitsHyphen$"
           - os: macos-15
             configs:
               - mtl
