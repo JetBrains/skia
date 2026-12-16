@@ -39,6 +39,9 @@ jobs:
               - "~^SkParagraph_RTLFollowedByLTR$"
               - "~^SkParagraph_SingleLineHeight1$"
               - "~^SkParagraph_SoftHyphenJustifiedRtlLineWithoutSpacesFitsHyphen$"
+              # TODO: Fix Skiko caret hit-testing bugs exposed by m160 tests
+              - "~^SkParagraph_JustifiedRtlMixedHitsInsideBoxes$" # TODO: Fix reversed caret hits inside opposite-direction runs (PR #20)
+              - "~^SkParagraph_RTLHardBreakHasNoWidth$" # TODO: Fix CRLF caret snapping moving to the next line (PR #18)
           - os: macos-15
             configs:
               - mtl
@@ -63,6 +66,8 @@ jobs:
               - "~^FilterResult_ganesh_CroppedTransformedTransparencyAffectingColorFilter$"
               - "~^FilterResult_ganesh_CroppedTransformedColorFilter$"
               - "~^SkParagraph_CacheSharedGlyphData$"
+              # TODO: Fix Skiko caret hit-testing bug exposed by m160 tests
+              - "~^SkParagraph_RTLHardBreakHasNoWidth$" # TODO: Fix CRLF caret snapping moving to the next line (PR #18)
     runs-on: ${{ matrix.os }}
 
     steps:

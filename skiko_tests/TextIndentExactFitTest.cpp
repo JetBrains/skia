@@ -182,6 +182,34 @@ DEF_TEST_SKIKO(TextIndent_notAccumulatedWhenAlignmentChanges, reporter) {
     }
 }
 
+DEF_TEST_SKIKO(TextIndent_leftAlignmentKeepsLetterSpacingShift, reporter) {
+    ExactFitFixture fixture;
+    REQUIRE_FONTS(reporter, fixture)
+
+    for (SkScalar indent : {0.0f, 44.0f}) {
+        Params params;
+        params.indent = indent;
+        params.letterSpacing = 30;
+        // Use two lines so changing alignment reuses the lines instead of breaking them again.
+        auto paragraph = fixture.build("Hello\nHello", params);
+        for (auto align : {TextAlign::kLeft, TextAlign::kRight, TextAlign::kLeft}) {
+            paragraph->updateTextAlign(align);
+            paragraph->layout(1000);
+            if (align != TextAlign::kLeft) {
+                continue;
+            }
+            auto metrics = lineMetrics(paragraph.get());
+            REPORTER_ASSERT(reporter, metrics.size() == 2);
+            if (metrics.size() != 2) {
+                return;
+            }
+            REPORTER_ASSERT(reporter, SkScalarNearlyEqual(metrics[0].fLeft, indent + 15, 0.01f),
+                            "indent=%f: fLeft=%f, expected %f", indent, metrics[0].fLeft, indent + 15);
+            REPORTER_ASSERT(reporter, SkScalarNearlyEqual(metrics[1].fLeft, 15, 0.01f));
+        }
+    }
+}
+
 DEF_TEST_SKIKO(ExactFitWithoutIndent_keepsLetterSpacingShift, reporter) {
     ExactFitFixture fixture;
     REQUIRE_FONTS(reporter, fixture)
