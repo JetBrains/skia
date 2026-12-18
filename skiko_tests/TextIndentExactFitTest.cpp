@@ -298,3 +298,26 @@ DEF_TEST_SKIKO(TextIndent_justifiedRtlLineWithoutGapsEndsAtIndent, reporter) {
     REPORTER_ASSERT(reporter, SkScalarNearlyEqual(right, width - params.indent, 0.01f),
                     "The first line ends at %f, expected %f", right, width - params.indent);
 }
+
+// A justified line is shifted by half the letter spacing, like a left aligned one
+DEF_TEST_SKIKO(TextIndent_justifiedLineKeepsLetterSpacingShift, reporter) {
+    ExactFitFixture fixture;
+    REQUIRE_FONTS(reporter, fixture)
+
+    // The first line is justified, the last one isn't
+    const char* text = "Hello World Hello";
+    Params params;
+    params.indent = 44;
+    params.letterSpacing = 2;
+    params.align = TextAlign::kJustify;
+    SkScalar width = fixture.measure("Hello World", params) + params.indent + 10;
+    auto paragraph = fixture.build(text, params);
+    paragraph->layout(width);
+    auto metrics = lineMetrics(paragraph.get());
+    REPORTER_ASSERT(reporter, metrics.size() == 2);
+    if (metrics.empty()) {
+        return;
+    }
+    REPORTER_ASSERT(reporter, SkScalarNearlyEqual(metrics[0].fLeft, 45, 0.01f),
+                    "fLeft=%f, expected 45", metrics[0].fLeft);
+}
