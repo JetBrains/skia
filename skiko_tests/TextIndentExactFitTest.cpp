@@ -275,3 +275,26 @@ DEF_TEST_SKIKO(TextIndent_singleWordFitsWithIndent, reporter) {
                         "width=%f: first line spans [%f, %f]", width, metrics[0].fLeft, right);
     }
 }
+
+// Justifying a line with no gaps between words aligns it to the indent at the end of the line
+DEF_TEST_SKIKO(TextIndent_justifiedRtlLineWithoutGapsEndsAtIndent, reporter) {
+    ExactFitFixture fixture;
+    REQUIRE_FONTS(reporter, fixture)
+
+    const char* text = "Hello Supercalifragilistic";
+    Params params;
+    params.indent = 44;
+    params.align = TextAlign::kJustify;
+    params.direction = TextDirection::kRtl;
+    SkScalar width = fixture.measure("Supercalifragilistic", params) + params.indent + 10;
+    auto paragraph = fixture.build(text, params);
+    paragraph->layout(width);
+    auto metrics = lineMetrics(paragraph.get());
+    REPORTER_ASSERT(reporter, metrics.size() == 2);
+    if (metrics.size() != 2) {
+        return;
+    }
+    SkScalar right = metrics[0].fLeft + metrics[0].fWidth;
+    REPORTER_ASSERT(reporter, SkScalarNearlyEqual(right, width - params.indent, 0.01f),
+                    "The first line ends at %f, expected %f", right, width - params.indent);
+}

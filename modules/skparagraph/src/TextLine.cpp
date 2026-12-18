@@ -414,10 +414,11 @@ void TextLine::format(TextAlign align, SkScalar maxWidth) {
     bool isRtl = fOwner->paragraphStyle().getTextDirection() == TextDirection::kRtl;
     if (align == TextAlign::kJustify) {
         if (!this->endsWithHardLineBreak()) {
+            fShift = (isRtl ? 0 : fIndent);
             if (delta > 0) {
+                // Right aligns an RTL line without spaces, which sets the shift
                 this->justify(maxWidth - fIndent);
             }
-            fShift = (isRtl ? 0 : fIndent);
         } else if (isRtl) {
             // Justify -> Right align
             fShift = delta;
